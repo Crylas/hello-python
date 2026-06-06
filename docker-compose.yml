@@ -1,0 +1,51 @@
+# copyparty (image: copyparty/ac) on a Windows 11 Docker host
+#
+# "ac" = Alpine + Complete: includes the optional deps for thumbnails,
+# audio transcoding, media tags, etc. Good default for most setups.
+#
+# Prereqs on Windows 11:
+#   - Docker Desktop with the WSL2 backend (recommended over Hyper-V).
+#   - Run from PowerShell / Windows Terminal:  docker compose up -d
+#
+# Windows-specific notes (differences from the Linux examples upstream):
+#   - Do NOT use the Linux ":z" / ":Z" SELinux volume flags. They mean
+#     nothing on Windows and can cause errors.
+#   - Do NOT set `user: "1000:1000"`. The WSL2 / Docker Desktop file-sharing
+#     layer ignores Linux uid/gid ownership for bind mounts, so pinning a
+#     user usually causes permission errors writing to the mounted folders.
+#     Leave it unset and copyparty runs as root inside the container, which
+#     is fine for a Windows bind mount.
+#   - Bind-mount paths: the "./cfg" and "./srv" folders below are created
+#     next to this file. To point at a fixed drive location instead, use a
+#     forward-slash Windows path, e.g.:
+#         - C:/copyparty/cfg:/cfg
+#         - D:/shared:/w
+
+services:
+  copyparty:
+    image: copyparty/ac
+    container_name: copyparty
+    restart: unless-stopped
+
+    ports:
+      # host:container -> open http://localhost:3923 from the Windows host
+      - "3923:3923"
+
+    volumes:
+      # config folder (drop *.conf files here; see ./cfg/copyparty.conf below)
+      - ./cfg:/cfg
+      # the data volume copyparty serves and accepts uploads into
+      - ./srv:/w
+
+    # copyparty reads every *.conf in /cfg
+    command: ["-c", "/cfg/copyparty.conf"]
+
+    stop_grace_period: 15s
+
+    healthcheck:
+      # copyparty serves a tiny ?reset endpoint we can ping
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:3923/?reset >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
